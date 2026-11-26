@@ -1,16 +1,20 @@
 function [S, status] = vigiar(action, S, ctx, kind)
-% VIGIAR  Parte comum dos MODOS 2 e 3: o braço fica fora da vista da câmara
+% VIGIAR  MODOS 2 e 3 (vigiar a mesa): o braço fica fora da vista da câmara
 %         (VISION_POSE) e tira uma fotografia a cada ctx.WATCH_PERIOD
 %         segundos (vision.watch_pairs decide o que fazer).
 %
 %   [S, status] = modes.vigiar('init', [], ctx, kind)
 %   [S, status] = modes.vigiar('step', S, ctx, kind)
 %
-%   kind   : 'pairs'   - pilha de pares (modes.pilha_pares)
-%            'request' - pedido de cor  (modes.pedido_cor)
+%   kind   : 'pairs'   - MODO 2, pilha de pares: quando entra um bloco da
+%                        mesma cor de outro, empilha o bloco solto mais perto
+%                        da base em cima do outro (os dois ao alcance)
+%            'request' - MODO 3, pedido de cor: um bloco novo da mesma cor de
+%                        outro é um pedido; a peça dessa cor ao alcance mais
+%                        perto da base vai para a pilha do alvo verde
 %   status : sempre 'running' (vigia até se parar a simulação)
 %
-% Chamado por modes.pilha_pares e modes.pedido_cor; não é um modo sozinho.
+% O main_program chama-o com kind = 'pairs' (modo 2) ou 'request' (modo 3).
 
     status = 'running';
     switch action
@@ -66,7 +70,7 @@ function [S, status] = vigiar(action, S, ctx, kind)
             % pares - um bloco da mesma cor
             if strcmp(S.W.mode, 'request'), topW = S.topColor; else, topW = act.color; end
             [okW, whyW, placeUsed] = aux.pick_and_place(ctx.robot_arm, ctx.sim_interface, ctx.cfg, ...
-                                             act.pick, act.place, yawW, ctx.BLOCK_H/2, topW, act.color);
+                                             act.pick, act.place, yawW, ctx.BLOCK_H/2, topW, act.color, ctx.cfg.STACK_YAW);
             if okW && norm(placeUsed(1:2) - act.place(1:2)) > 0
                 % a pilha tinha sido mexida: guardar onde ficou
                 if strcmp(S.W.mode, 'request')

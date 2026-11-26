@@ -1,4 +1,4 @@
-function [ok, why, placeWorld] = pick_and_place(robot_arm, sim_interface, cfg, objWorld, placeWorld, objYaw, objHalf, checkPlace, pickColor)
+function [ok, why, placeWorld] = pick_and_place(robot_arm, sim_interface, cfg, objWorld, placeWorld, objYaw, objHalf, checkPlace, pickColor, placeYaw)
 % PICK_AND_PLACE  Apanha um objeto e pousa-o noutro sítio (bloqueante).
 %
 %   ok = pick_and_place(robot_arm, sim_interface, cfg, objWorld, placeWorld)
@@ -6,6 +6,7 @@ function [ok, why, placeWorld] = pick_and_place(robot_arm, sim_interface, cfg, o
 %   [ok, why] = pick_and_place(robot_arm, sim_interface, cfg, objWorld, placeWorld, objYaw, objHalf)
 %   [ok, why, placeUsed] = pick_and_place(..., objHalf, checkPlace)
 %   [ok, why, placeUsed] = pick_and_place(..., objHalf, checkPlace, pickColor)
+%   [ok, why, placeUsed] = pick_and_place(..., pickColor, placeYaw)
 %
 %   cfg        : configuração (ver main_program)
 %   objWorld   : [x y z] centro do objeto, referencial do MUNDO [m]
@@ -29,6 +30,10 @@ function [ok, why, placeWorld] = pick_and_place(robot_arm, sim_interface, cfg, o
 %                fotografia confirma onde está (pode ter sido empurrada desde a
 %                fotografia inicial) e apanha-a no sítio novo. Só se
 %                cfg.CHECK_PLACE = 1. '' = não confirmar
+%   placeYaw   : (opcional) orientação com que a peça fica pousada, no MUNDO
+%                [rad] (ex.: cfg.STACK_YAW, para todas as peças da pilha
+%                ficarem com as faces alinhadas). J6 roda a peça já presa entre
+%                apanhar e pousar. [] ou NaN = pousa com o yaw com que a apanhou
 %   ok         : true se todas as fases correram bem
 %   why        : texto com o motivo, se falhou
 %   placeUsed  : ponto de pouso usado (MUNDO), depois de uma eventual correção
@@ -56,12 +61,14 @@ function [ok, why, placeWorld] = pick_and_place(robot_arm, sim_interface, cfg, o
     end
     if nargin < 8 || isempty(checkPlace), checkPlace = false; end
     if nargin < 9, pickColor = ''; end
-    checkR = struct();                         % opções de vision.check_place
+    if nargin < 10, placeYaw = []; end
+    checkR = struct('targetSize', cfg.TARGET_SIZE);   % opções de vision.check_place
     if ischar(checkPlace) || iscell(checkPlace) || isstring(checkPlace)
         checkR.colors = cellstr(checkPlace);   % só a cor do topo da pilha
         checkPlace = true;
     end
-    checkPlace = checkPlace && isfield(cfg, 'CHECK_PLACE') && cfg.CHECK_PLACE == 1;
+    useCamera  = cfg.CHECK_PLACE == 1;         % confirmar posições com a câmara
+    checkPlace = checkPlace && useCamera;
     ok = false;  why = '';
 
     % PREPARAÇÃO: converter as posições para a base e calcular os pontos de
@@ -73,13 +80,18 @@ function [ok, why, placeWorld] = pick_and_place(robot_arm, sim_interface, cfg, o
     if ~isempty(objYaw)
         yaw = objYaw - cfg.BASE_YAW;           % orientação do cubo no referencial da base
     end
+    % orientação ao pousar: a pedida (placeYaw) ou a mesma com que apanhou
+    yawP = yaw;
+    if ~isempty(placeYaw) && ~isnan(placeYaw)
+        yawP = placeYaw - cfg.BASE_YAW;
+    end
     up = [0; 0; cfg.LIFT];
 
     % ao pousar, o centro do objeto fica metade da sua altura acima da
     % superfície do destino
     pPlace = [pTgt(1:2); pTgt(3) + objHalf + 0.005];
     % largar o objeto um pouco acima do ponto de pouso (empilhar sem forçar)
-    if isfield(cfg, 'DROP_ON_PLACE') && cfg.DROP_ON_PLACE
+    if cfg.DROP_ON_PLACE
         pPlace(3) = pPlace(3) + cfg.DROP_HEIGHT;
     end
     % o centro de preensão nunca abaixo da mesa + pontas dos dedos + folga
@@ -98,7 +110,7 @@ function [ok, why, placeWorld] = pick_and_place(robot_arm, sim_interface, cfg, o
                       100*hypot(pObj(1), pObj(2)), objWorld(1), objWorld(2));
         fprintf('pick_and_place: %s\n', why);  return;
     end
-    [optPlace, okD, qPlaceTop] = movement.plan_vertical(pPlace, pPlace + up, cfg, yaw);
+    [optPlace, okD, qPlaceTop] = movement.plan_vertical(pPlace, pPlace + up, cfg, yawP);
     if ~okD
         why = sprintf('destino inalcançável sem colisões, a %.0f cm do eixo da base (mundo x=%.3f y=%.3f)', ...
                       100*hypot(pTgt(1), pTgt(2)), placeWorld(1), placeWorld(2));
@@ -112,13 +124,12 @@ function [ok, why, placeWorld] = pick_and_place(robot_arm, sim_interface, cfg, o
     % 0b. a peça ainda está onde a fotografia inicial a viu? (pode ter sido
     %     empurrada). Fotografia com o braço onde está; se mudou mais de 3 mm,
     %     apanhá-la no sítio novo (a garra só aperta bem uma peça centrada)
-    if ~isempty(pickColor) && isfield(cfg, 'CHECK_PLACE') && cfg.CHECK_PLACE == 1
+    if ~isempty(pickColor) && useCamera
         Rk = struct('colors', {cellstr(pickColor)}, 'what', 'peça', ...
                     'minMove', 0.003, 'minMoveWeak', 0.010);
         if abs(2*objHalf - 0.0192) > 0.004, Rk.blockSize = []; end   % não é um bloco
-        tipB = movement.direct_kin(qNow, cfg.Links);
         [newTop, infoK] = vision.check_place(sim_interface, [objWorld(1:2), objWorld(3) + objHalf], ...
-                              base_to_world(tipB, cfg.BASE_POSITION, cfg.BASE_YAW), Rk);
+                              tip_world(robot_arm, cfg), Rk);
         if strcmp(infoK, 'moved')
             objTry = [newTop(1:2), objWorld(3)];
             pTry   = aux.world_to_base(objTry, cfg.BASE_POSITION, cfg.BASE_YAW);
@@ -143,7 +154,7 @@ function [ok, why, placeWorld] = pick_and_place(robot_arm, sim_interface, cfg, o
         why = 'não chegou ao objeto';  return;
     end
     robot_arm.close_hand();
-    wait_time(sim_interface, cfg.T_CLOSE);
+    aux.wait_sim(sim_interface, cfg.T_CLOSE);
     if ~movement.move_linear(robot_arm, sim_interface, cfg, pGrasp + up, cfg.V_SLOW, yaw, [], optPick)
         why = 'não conseguiu subir com o objeto';  return;
     end
@@ -152,9 +163,7 @@ function [ok, why, placeWorld] = pick_and_place(robot_arm, sim_interface, cfg, o
     %     da peça apanhada; não vai à VISION_POSE). Se mudou, refazer o plano
     %     da descida para o novo ponto
     if checkPlace
-        tipB = movement.direct_kin(robot_arm.get_joints(), cfg.Links);
-        [newPlace, info] = vision.check_place(sim_interface, placeWorld, ...
-                               base_to_world(tipB, cfg.BASE_POSITION, cfg.BASE_YAW), checkR);
+        [newPlace, info] = vision.check_place(sim_interface, placeWorld, tip_world(robot_arm, cfg), checkR);
         if strcmp(info, 'lost')
             % não a viu: provavelmente o braço está a tapá-la. Só neste caso,
             % rodar só J1 (à mesma altura, com a peça) para o lado oposto ao
@@ -164,9 +173,7 @@ function [ok, why, placeWorld] = pick_and_place(robot_arm, sim_interface, cfg, o
             fprintf('check_place: talvez o braço a tape; a rodar J1 para %.0f graus (lado oposto ao destino)\n', ...
                     rad2deg(q(1)));
             movement.move_joints(robot_arm, sim_interface, q);
-            tipB = movement.direct_kin(robot_arm.get_joints(), cfg.Links);
-            [newPlace, info] = vision.check_place(sim_interface, placeWorld, ...
-                                   base_to_world(tipB, cfg.BASE_POSITION, cfg.BASE_YAW), checkR);
+            [newPlace, info] = vision.check_place(sim_interface, placeWorld, tip_world(robot_arm, cfg), checkR);
         end
         if strcmp(info, 'lost')
             fprintf('check_place: pouso no ponto planeado\n');
@@ -174,7 +181,7 @@ function [ok, why, placeWorld] = pick_and_place(robot_arm, sim_interface, cfg, o
         if strcmp(info, 'moved')
             pNew = aux.world_to_base(newPlace, cfg.BASE_POSITION, cfg.BASE_YAW);
             pTry = [pNew(1:2); pPlace(3)];
-            [optTry, okTry] = movement.plan_vertical(pTry, pTry + up, cfg, yaw);
+            [optTry, okTry] = movement.plan_vertical(pTry, pTry + up, cfg, yawP);
             if okTry
                 placeWorld = newPlace;  pPlace = pTry;  optPlace = optTry;
             else
@@ -184,17 +191,17 @@ function [ok, why, placeWorld] = pick_and_place(robot_arm, sim_interface, cfg, o
     end
 
     % 5. por cima do destino
-    if ~go_above(robot_arm, sim_interface, cfg, pPlace + up, yaw, optPlace)
+    if ~go_above(robot_arm, sim_interface, cfg, pPlace + up, yawP, optPlace)
         why = 'não chegou por cima do destino';  return;
     end
 
     % 6-8. descer, abrir, subir
-    if ~movement.move_linear(robot_arm, sim_interface, cfg, pPlace, cfg.V_SLOW, yaw, [], optPlace)
+    if ~movement.move_linear(robot_arm, sim_interface, cfg, pPlace, cfg.V_SLOW, yawP, [], optPlace)
         why = 'não chegou ao destino';  return;
     end
     robot_arm.open_hand();
-    wait_time(sim_interface, cfg.T_OPEN);
-    if ~movement.move_linear(robot_arm, sim_interface, cfg, pPlace + up, cfg.V_SLOW, yaw, [], optPlace)
+    aux.wait_sim(sim_interface, cfg.T_OPEN);
+    if ~movement.move_linear(robot_arm, sim_interface, cfg, pPlace + up, cfg.V_SLOW, yawP, [], optPlace)
         why = 'não conseguiu subir depois de pousar';  return;
     end
 
@@ -229,16 +236,10 @@ function q1 = away_from(q1Dest, q1Min, q1Max)
     q1 = cand(i);
 end
 
-function pW = base_to_world(pB, armPosition, baseYaw)
-% o inverso de aux.world_to_base: ponto da base -> MUNDO
-    c = cos(baseYaw);  s = sin(baseYaw);
-    pW = armPosition(:)' + [c*pB(1) - s*pB(2), s*pB(1) + c*pB(2), pB(3)];
-end
-
-function wait_time(sim_interface, T)
-% espera T segundos de simulação (dá tempo à garra para abrir/fechar)
-    t0 = sim_interface.get_simulation_time();
-    while sim_interface.get_simulation_time() - t0 < T
-        sim_interface.step_simulation();
-    end
+function pW = tip_world(robot_arm, cfg)
+% centro de preensão atual (direct_kin das juntas lidas), no MUNDO; é o
+% inverso de aux.world_to_base
+    pB = movement.direct_kin(robot_arm.get_joints(), cfg.Links);
+    c = cos(cfg.BASE_YAW);  s = sin(cfg.BASE_YAW);
+    pW = cfg.BASE_POSITION(:)' + [c*pB(1) - s*pB(2), s*pB(1) + c*pB(2), pB(3)];
 end

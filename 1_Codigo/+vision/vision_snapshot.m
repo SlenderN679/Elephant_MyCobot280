@@ -15,7 +15,7 @@ function [pos, found, pix, img, det, yaw, cam] = vision_snapshot(sim_interface, 
 %            'square' (cubo, bloco), 'round' (cilindro) ou '' (não usar)
 %   sizes  : (opcional) largura da face de cima de cada objeto [m]
 %            (lado do cubo/bloco, diâmetro do cilindro; 0 = não usar).
-%            Os valores medidos aparecem em vision.vision_check().
+%            Os valores medidos aparecem no campo size de vision_colors.
 %   pos    : N x 3 posição do CENTRO de cada objeto no MUNDO [m]
 %            (NaN se não foi encontrado)
 %   found  : N x 1 true se o objeto foi encontrado na imagem

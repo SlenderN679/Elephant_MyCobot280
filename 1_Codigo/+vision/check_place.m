@@ -21,6 +21,10 @@ function [placeW, info] = check_place(sim_interface, placeW, tipW, R)
 %                      tamanho fora de 75-130 % disto são pedaços (luz, sombra,
 %                      tapadas pelo braço) e o centro delas não é de confiança
 %            hide    - raio à volta da garra cujas manchas se ignoram [m] (0.03)
+%            targetSize - lado/diâmetro do alvo verde medido na fotografia inicial
+%                      [m] (NaN = não filtrar): uma mancha verde muito mais pequena
+%                      ou maior é só um pedaço do alvo (tapado pelo braço ou pela
+%                      peça na garra) e o centro dela não é o do alvo
 %            colors  - cores procuradas: a do topo da pilha ('green' se for o
 %                      alvo vazio). Por defeito todas (o verde só com o alvo vazio)
 %   placeW : ponto de pouso corrigido (só x, y mudam)
@@ -44,6 +48,7 @@ function [placeW, info] = check_place(sim_interface, placeW, tipW, R)
     if ~isfield(R, 'what'), R.what = 'pilha'; end
     if ~isfield(R, 'minMoveWeak'), R.minMoveWeak = 0.015; end
     if ~isfield(R, 'hide'),    R.hide    = 0.03;  end
+    if ~isfield(R, 'targetSize'), R.targetSize = NaN; end
     if ~isfield(R, 'colors')
         % sem cor indicada: todas; mas o verde (o alvo, à altura da mesa) só
         % serve quando se pousa no alvo vazio - numa pilha, passá-lo para a
@@ -73,6 +78,13 @@ function [placeW, info] = check_place(sim_interface, placeW, tipW, R)
             d = det(j);
             if (pass == 1) == strcmpi(d.color, 'green'), continue; end
             if ~any(isnan(uvTip)) && norm(d.pixel - uvTip) < rHide, continue; end   % a peça na garra
+            if pass == 2 && ~isnan(R.targetSize) && ...
+                    ~(d.size >= 0.8*R.targetSize && d.size <= 1.2*R.targetSize)
+                % alvo meio tapado: o centro da parte visível não é o do alvo
+                fprintf('check_place: mancha verde com %.0f mm (o alvo tem %.0f mm): só um pedaço, ignorada\n', ...
+                        1000*d.size, 1000*R.targetSize);
+                continue;
+            end
             weak = false;
             if pass == 1 && ~isnan(d.size) && ~isempty(R.blockSize)
                 % tamanho à altura da superfície (mais perto da câmara = parece maior)

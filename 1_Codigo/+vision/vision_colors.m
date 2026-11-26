@@ -6,9 +6,6 @@ function [det, img, cam] = vision_colors(sim_interface, wanted)
 %   det = vision_colors(sim_interface, {'red','blue'})    % várias cores
 %   [det, img, cam] = vision_colors(...)                  % + imagem e modelo da câmara
 %
-%   Para testar a visão sozinha (figura + erro em relação ao simulador):
-%   vision.vision_check()
-%
 %   Cores disponíveis: 'red', 'orange', 'yellow', 'green', 'blue', 'pink'
 %   (editar COLORS abaixo para ajustar os limiares de matiz/saturação).
 %
@@ -45,8 +42,7 @@ function [det, img, cam] = vision_colors(sim_interface, wanted)
     Z_PLANE   = 0.0192;   % altura [m] da face de cima das peças (mundo). Os blocos
                           % têm BLOCK_H = 0.0192 (sem os pinos). Ajustar se necessário.
     MIN_AREA  = 40;       % manchas com menos pixeis são ignoradas (ruído)
-    SIGN      = [-1 -1];  % sinais [x y] do modelo da câmara (vision_check sugere
-                          % a convenção certa se estes estiverem errados)
+    SIGN      = [-1 -1];  % sinais [x y] do modelo da câmara
     FOV_DEG   = [];       % [] = ler do simulador; ou pôr à mão o ângulo de visão [graus]
 
     % limiares HSV: {nome, [hmin hmax], smin, vmin}  (H em 0..1; vermelho dá a volta)

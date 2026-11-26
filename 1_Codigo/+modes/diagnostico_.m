@@ -1,4 +1,4 @@
-function [S, status] = diagnostico_(action, S, ctx, SHAKE)
+function [S, status] = diagnostico_(action, S, ctx)
 % DIAGNOSTICO  MODO 0: diagnóstico completo (só no simulador).
 %              Junta num só modo todos os testes que usam informação que só
 %              o simulador tem:
@@ -17,8 +17,6 @@ function [S, status] = diagnostico_(action, S, ctx, SHAKE)
 %                   volta a pousá-la no mesmo sítio e abre. Assim vê-se se a
 %                   garra apanha cada peça ao centro (o que falha no modo 4).
 %                   Com CLOSE_TEST = 0 sobe sem fechar (não mexe nas peças).
-%                2. VISÃO - no fim, vision.vision_check (posições, tamanhos,
-%                   formas, cores lavadas, sinal da câmara).
 %              No fim escreve uma tabela com tudo e volta à pose inicial.
 %
 %   [S, status] = modes.diagnostico('init', [], ctx)
@@ -134,10 +132,10 @@ function [S, status] = diagnostico_(action, S, ctx, SHAKE)
                 if CLOSE_TEST == 1 && ~isempty(pName) && ~isnan(eGrip)
                     [a0, t0] = in_grip(sim, hP, S.hGrasp);        % peça na garra: aberta
                     ctx.robot_arm.close_hand();
-                    wait_steps(ctx.sim_interface, cfg.T_CLOSE);
+                    aux.wait_sim(ctx.sim_interface, cfg.T_CLOSE);
                     [a1, t1] = in_grip(sim, hP, S.hGrasp);        % fechada, ainda na mesa
                     movement.move_linear(ctx.robot_arm, ctx.sim_interface, cfg, pGrasp + [0; 0; 0.03], cfg.V_SLOW, yawB, [], opt);
-                    wait_steps(ctx.sim_interface, 0.5);
+                    aux.wait_sim(ctx.sim_interface, 0.5);
                     gW2 = to_vec(sim.getObjectPosition(S.hGrasp, -1));
                     pW2 = to_vec(sim.getObjectPosition(hP, -1));
                     o2  = to_vec(sim.getObjectOrientation(hP, -1));
@@ -160,7 +158,7 @@ function [S, status] = diagnostico_(action, S, ctx, SHAKE)
                     % voltar a pousar e abrir
                     movement.move_linear(ctx.robot_arm, ctx.sim_interface, cfg, pGrasp + [0; 0; 0.003], cfg.V_SLOW, yawB, [], opt);
                     ctx.robot_arm.open_hand();
-                    wait_steps(ctx.sim_interface, cfg.T_OPEN);
+                    aux.wait_sim(ctx.sim_interface, cfg.T_OPEN);
                 end
 
                 % 6. subir (com a garra aberta)
@@ -187,10 +185,6 @@ function [S, status] = diagnostico_(action, S, ctx, SHAKE)
                              'garra-peça = graspCenter real vs. centro real da peça (apanha-a ao centro?)\n' ...
                              'na garra   = depois de fechar e subir 3 cm: desvio da peça e inclinação\n']);
                 end
-                % 2. visão
-                %movement.go_home(ctx.SHAKE, ctx.robot_arm, ctx.sim_interface, ctx.Links, ctx.qMin, ctx.qMax, ...
-                %                 [], deg2rad(ctx.VISION_POSE));
-                %vision.vision_check(ctx.sim_interface);
                 movement.go_home(ctx.SHAKE, ctx.robot_arm, ctx.sim_interface, ctx.Links, ctx.qMin, ctx.qMax, ...
                                  [], deg2rad(ctx.HOME_POSE));
                 status = 'finished';
@@ -251,14 +245,6 @@ function [name, p, yaw, hBest] = nearest_piece(sim, gW, PIECES)
             best = d;  name = a;  p = q;  hBest = h;
             o = to_vec(sim.getObjectOrientation(h, -1));  yaw = o(3);
         end
-    end
-end
-
-function wait_steps(sim_interface, T)
-% espera T segundos de simulação
-    t0 = sim_interface.get_simulation_time();
-    while sim_interface.get_simulation_time() - t0 < T
-        sim_interface.step_simulation();
     end
 end
 

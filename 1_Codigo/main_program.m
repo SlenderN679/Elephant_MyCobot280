@@ -67,7 +67,7 @@ function main()
 % (todos limpam o alvo, se CLEAR_TARGET = 1)
 %======================================================================
    
-    MODE = 1;
+    MODE = 4;
 
 %----------------------------------    
     % Display do modo no terminal
@@ -77,13 +77,12 @@ function main()
     fprintf('MODO %d: %s\n', MODE, MODE_NAME);
     %-------
     % de onde vêm as posições dos objetos (o modo pode obrigar a uma das opções)
-    USE_VISION = 1;                         % se lê as posições com a câmera
-    if MODE >= 2, 
+    USE_VISION = 1;                         % se lê as posições com a câmera (modo 1)
+    if MODE >= 2
         USE_VISION = 1;  % os modos de vigiar precisam da câmara
-    end
-    if MODE == 0
+    elseif MODE == 0
         USE_VISION = 0;  % o diagnóstico compara com as posições reais do simulador
-    end      
+    end
     %-------
     COPY_BOTTOM = 'near';                   % modo 4: a base da pilha é o bloco do modelo
                                             % mais perto do robô ('near') ou mais longe ('far')
@@ -151,7 +150,7 @@ function main()
     % opções da visão e cor de cada objeto (as cores têm de existir em
     % vision_colors.m: red, orange, yellow, green, blue, pink)
     COMPARE_VISION = 1;                    % 1 - escrever o erro visão vs. simulador (só testes)
-    SHOW_VISION    = 0;                    % 1 - mostrar o resultado da visão (figura + marcas na mesa)
+    SHOW_VISION    = 1;                    % 1 - mostrar o resultado da visão (figura + marcas na mesa)
 
     OBJ_NAME = {'BlueCube','BlueCylinder','RedCylinder','TargetGreen','BLOCK_ORANGE','BLOCK_PINK','BLOCK_YELLOW', 'BLOCK_RED'};
     % cor de cada objeto (índice = número do objeto). !!!CONFIRMAR no cenário!!!
@@ -167,7 +166,7 @@ function main()
     % se há várias peças da mesma cor, a visão separa-as (vision_snapshot):
     %   1. pela FORMA da face de cima: 'square' (cubo, bloco), 'round' (cilindro)
     %   2. pelo TAMANHO da face de cima [m] (0 = não usar); os valores medidos
-    %      aparecem a correr vision.vision_check() com o braço fora da vista
+    %      aparecem no campo size de vision.vision_colors (braço fora da vista)
     %   3. só se não houver forma nem tamanho: pela área na imagem (1 = a maior)
     OBJ_SHAPE = repmat({''}, 1, BLOCK_RED);
     OBJ_SHAPE{BLUE_CUBE}     = 'square';
@@ -176,7 +175,7 @@ function main()
     OBJ_SHAPE{BLOCK_RED}     = 'square';
     OBJ_SIZE = zeros(1, BLOCK_RED);
     % os dois vermelhos são quadrados: só o tamanho os separa. !!!PREENCHER com
-    % os valores de vision.vision_check()!!! (ex.: 0.040 e 0.031)
+    % os valores medidos por vision.vision_colors!!! (ex.: 0.040 e 0.031)
     OBJ_SIZE(RED_CYLINDER)   = 0;
     OBJ_SIZE(BLOCK_RED)      = 0;
     OBJ_RANK = ones(1, BLOCK_RED);
@@ -184,7 +183,7 @@ function main()
                                            % vê-se também dos lados) aparece maior que o bloco
     USE_VISION_YAW = 1;                    % 1 - alinhar a garra com o yaw medido pela câmara
 
-    % Modos 2-4 (+modes/pilha_pares, pedido_cor, copiar_pilha): cores dos
+    % Modos 2-4 (+modes/vigiar, copiar_pilha): cores dos
     % blocos que contam e intervalo entre fotografias dos modos de vigiar
     WATCH_COLORS  = {'yellow', 'pink', 'orange'};   % cores dos blocos a emparelhar
     WATCH_PERIOD  = 1.0;                   % intervalo entre fotografias [s de simulação]
@@ -239,16 +238,6 @@ function main()
     % ==========================================================================
     %% 3. ARRANQUE
     % ==========================================================================
-    %% desenhar as zonas de alcance na mesa (só visual)
-    if SHOW_ZONES == 1
-        drawing.draw_zones(sim_interface, BASE_POSITION, BASE_YAW, TABLE_Z, deg2rad(165), ...
-                   [0.1316 0.1104 0.0960 0.0731 0.0646 0.0456 0.1057]);
-    else
-        % apagar desenhos de cexecuções anteriores (draw_zones também o faz)
-        simD = sim_interface.get_connection().require('sim');
-        try, simD.removeDrawingObject(simD.handle_all); catch, end
-    end
-    
     %----------------------------------------------------------------------
     % Informations of arm characteristics
     % Output:
@@ -266,7 +255,19 @@ function main()
     % (os valores acima são os do datasheet; estes coincidem exatamente com
     % o robô simulado). Ver direct_kin.m para o significado de cada um.
     Links = [0.1316 0.1104 0.0960 0.0731 0.0646 0.0456 0.1057];
-    
+
+    %% desenhar as zonas de alcance na mesa (só visual)
+    if SHOW_ZONES == 1
+        drawing.draw_zones(sim_interface, BASE_POSITION, BASE_YAW, TABLE_Z, deg2rad(165), Links);
+    else
+        drawing.erase_drawings(sim_interface);   % apagar desenhos de execuções anteriores
+    end
+
+    % atalhos para as chamadas que se repetem (poses em GRAUS)
+    goHome = @(pose) movement.go_home(SHAKE_HEAD, robot_arm, sim_interface, Links, ...
+                                      MinPositionJoint, MaxPositionJoint, [], deg2rad(pose));
+    fail   = @() aux.signal_failure(SHAKE_HEAD, robot_arm, sim_interface, Links, ...
+                                    MinPositionJoint, MaxPositionJoint, FAIL_POSE);
 
     %---------------------------------
     %% TESTE (só simulação): começar numa pose aleatória em vez
@@ -281,7 +282,7 @@ function main()
     % Levar o braço à pose inicial de forma suave,
     % seja qual for a pose de partida: primeiro sobe a garra se
     % estiver baixa, depois move todas as juntas em conjunto e espera que chegue.
-    if ~movement.go_home(SHAKE_HEAD, robot_arm, sim_interface, Links, MinPositionJoint, MaxPositionJoint, [], deg2rad(HOME_POSE))
+    if ~goHome(HOME_POSE)
         disp('AVISO: pose inicial não alcançada');
     end
 
@@ -341,6 +342,11 @@ function main()
                               %     ela está e corrigir se foi mexida (vision.check_place)
     cfg.SHOW_CLEAR = 1;       % 1 - desenhar na mesa a zona a desimpedir, os
                               % estacionamentos e a peça a retirar (clear_area)
+    cfg.TARGET_SIZE = NaN;    % tamanho do alvo verde [m]: medido na fotografia inicial
+                              % (5a); check_place só confia numa mancha verde deste tamanho
+    cfg.STACK_YAW = 0;        % orientação (yaw) com que TODAS as peças ficam na pilha, no
+                              % MUNDO [rad] (0 = faces alinhadas com os eixos x/y);
+                              % NaN = cada peça fica com o yaw com que foi apanhada
 
 
 %% ======================================================================
@@ -364,9 +370,20 @@ function main()
     hPlan = [];                            % desenhos do plano no CoppeliaSim
     if USE_VISION == 1
         % 5a. fotografia com o braço fora da vista (poses em GRAUS -> deg2rad)
-        movement.go_home(SHAKE_HEAD, robot_arm, sim_interface, Links, MinPositionJoint, MaxPositionJoint, [], deg2rad(VISION_POSE));
+        goHome(VISION_POSE);
         [POS, YAW, found, VIS] = vision.locate_objects(sim_interface, OBJ, TABLE_Z, ...
             struct('useYaw', USE_VISION_YAW == 1, 'compare', COMPARE_VISION == 1, 'isCube', IS_CUBE));
+        % tamanho do alvo verde nesta fotografia (braço fora da vista: vê-se inteiro);
+        % é a mancha verde mais perto da posição do alvo
+        if ~isempty(VIS.det) && found(TARGET_GREEN)
+            g = VIS.det(strcmp({VIS.det.color}, 'green'));
+            if ~isempty(g)
+                w = cell2mat(arrayfun(@(d) d.world(:)', g(:), 'UniformOutput', false));
+                [~, k] = min(hypot(w(:,1) - POS(TARGET_GREEN, 1), w(:,2) - POS(TARGET_GREEN, 2)));
+                cfg.TARGET_SIZE = g(k).size;
+                fprintf('visão: alvo verde com %.0f mm\n', 1000*cfg.TARGET_SIZE);
+            end
+        end
 
         % 5b. feedback visual (no modo 1 o plano das TASKS é mostrado antes de cada tarefa)
         if SHOW_VISION == 1 && MODE ~= 1
@@ -377,12 +394,12 @@ function main()
         [missing, CLEAR_TARGET] = missing_objects(found, MODE, TASKS, TARGET_GREEN, CLEAR_TARGET);
         if ~isempty(missing)
             fprintf('ERRO: a visão não encontrou o(s) objeto(s) %s\n', mat2str(missing));
-            aux.signal_failure(SHAKE_HEAD, robot_arm, sim_interface, Links, MinPositionJoint, MaxPositionJoint, FAIL_POSE);
+            fail();
             WORKING = 0;
         end
         PICKABLE = PICKABLE(found(PICKABLE));  % peças não encontradas ficam fora da zona a desimpedir
         if WORKING == 1      % (se falhou, fica na pose de erro)
-            movement.go_home(SHAKE_HEAD, robot_arm, sim_interface, Links, MinPositionJoint, MaxPositionJoint, [], deg2rad(HOME_POSE));
+            goHome(HOME_POSE);
         end
     else
         % sem visão: posições lidas do simulador
@@ -395,8 +412,8 @@ function main()
     getPos = @(id) POS(id, :);             % posições guardadas (usadas por clear_area)
 
     % de onde vem a orientação dos cubos: câmara ou simulador
-    % (a peça mantém o yaw quando é mudada de sítio: a garra pousa-a com o
-    %  mesmo ângulo com que a apanhou, por isso YAW não precisa de ser atualizado)
+    % (ao estacionar (clear_area) a peça mantém o yaw: a garra pousa-a com o
+    %  mesmo ângulo com que a apanhou; ao empilhar fica com cfg.STACK_YAW)
     if USE_VISION == 1
         yawSource = @(id) YAW(id);
     else
@@ -412,7 +429,7 @@ function main()
     if MODE == 0, CLEAR_TARGET = 0; end    % o diagnóstico não mexe nas peças
     if WORKING == 1 && needTarget && any(isnan(POS(TARGET_GREEN, :)))
         disp('ERRO: o alvo verde não foi encontrado; não posso fazer a pilha');
-        aux.signal_failure(SHAKE_HEAD, robot_arm, sim_interface, Links, MinPositionJoint, MaxPositionJoint, FAIL_POSE);
+        fail();
         WORKING = 0;
     end
     if WORKING == 1 && CLEAR_TARGET == 1
@@ -424,7 +441,7 @@ function main()
         end
         if ~okC
             fprintf('ERRO ao desimpedir o alvo: %s\n', whyC);
-            aux.signal_failure(SHAKE_HEAD, robot_arm, sim_interface, Links, MinPositionJoint, MaxPositionJoint, FAIL_POSE);
+            fail();
             if needTarget, WORKING = 0; end   % sem o alvo livre não há pilha
         end
     end
@@ -453,8 +470,10 @@ function main()
     % 'init' - prepara & 'step' - um passo do trabalho
     % escolher a função do modo (MODE + 1 porque o MATLAB conta a partir de 1)
     % e prepará-la ('init'); se falhar logo aqui, o modo não corre
-    MODE_FNS = {@modes.diagnostico_, @modes.pilha_pre_definida, @modes.pilha_pares, ...
-                @modes.pedido_cor, @modes.copiar_pilha};   % modos 0, 1, 2, 3, 4
+    % (os modos 2 e 3 são o mesmo vigia, modes.vigiar, com 'pairs' ou 'request')
+    MODE_FNS = {@modes.diagnostico_, @modes.pilha_pre_definida, ...
+                @(a, S, c) modes.vigiar(a, S, c, 'pairs'), ...
+                @(a, S, c) modes.vigiar(a, S, c, 'request'), @modes.copiar_pilha};   % modos 0..4
     modeFn = MODE_FNS{MODE + 1};
     modeState = [];
     if WORKING == 1

@@ -19,7 +19,7 @@ function [S, status] = pilha_pre_definida(action, S, ctx)
     switch action
         case 'init'
             % INIT: começa na tarefa 1, com uma cópia das posições (que vai sendo atualizada)
-            S = struct('iTask', 1, 'POS', ctx.POS, 'hPlan', ctx.hPlan);
+            S = struct('iTask', 1, 'POS', ctx.POS, 'YAW', ctx.YAW, 'hPlan', ctx.hPlan);
 
         case 'step'
             % STEP: uma tarefa da lista TASKS por chamada; quando acabam, celebra e termina
@@ -39,7 +39,7 @@ function [S, status] = pilha_pre_definida(action, S, ctx)
                 % orientação do cubo (para alinhar os dedos com as faces)
                 objYaw = [];
                 if ctx.IS_CUBE(obj) && ctx.USE_VISION == 1
-                    if ~isnan(ctx.YAW(obj)), objYaw = ctx.YAW(obj); end   % yaw da câmara
+                    if ~isnan(S.YAW(obj)), objYaw = S.YAW(obj); end       % yaw da câmara
                 elseif ctx.IS_CUBE(obj) && ctx.USE_OBJECT_YAW
                     o = ctx.sim_interface.get_target_orientation(obj);
                     objYaw = o(3);
@@ -48,7 +48,7 @@ function [S, status] = pilha_pre_definida(action, S, ctx)
                 % apanhar e pousar (bloqueante: só volta quando acabou ou falhou)
                 [okT, whyT, placeUsed] = aux.pick_and_place(ctx.robot_arm, ctx.sim_interface, ctx.cfg, ...
                                                  objPos, placePos, objYaw, ctx.HALF_H(obj), top_color(ctx, T, S.iTask), ...
-                                                 pick_color(ctx, obj));
+                                                 pick_color(ctx, obj), ctx.cfg.STACK_YAW);
                 if ~okT
                     fprintf('ERRO na tarefa %d: %s\n', S.iTask, whyT);
                     aux.signal_failure(ctx.SHAKE, ctx.robot_arm, ctx.sim_interface, ctx.Links, ...
@@ -61,6 +61,7 @@ function [S, status] = pilha_pre_definida(action, S, ctx)
                 S.POS(tgt, 1:2) = S.POS(tgt, 1:2) + placeUsed(1:2) - placePos(1:2);
                 % a peça está agora no destino (guardar o seu centro)
                 S.POS(obj, :) = [placeUsed(1:2), ctx.TABLE_Z + (T(S.iTask, 5) - 1)*ctx.BLOCK_H + ctx.HALF_H(obj)];
+                if ~isnan(ctx.cfg.STACK_YAW), S.YAW(obj) = ctx.cfg.STACK_YAW; end   % e com o yaw da pilha
                 S.iTask = S.iTask + 1;
             else
                 % todas as tarefas feitas: mostrar, celebrar e voltar à pose inicial
@@ -107,7 +108,7 @@ function hOut = show_tasks(ctx, S)
         info = {'MODO 1: PILHA PRÉ-DEFINIDA', sprintf('posições: %s', src)};
         extras = vision.plan_view(ctx.VIS.cam, steps, iTask, info);
         hOut = drawing.show_vision(ctx.sim_interface, ctx.VIS.img, ctx.VIS.det, names, ...
-                   ctx.OBJ_COLOR(1:n), POS, pix, found, ctx.VIS.truth, ctx.YAW, ctx.VIS.truthYaw, ...
+                   ctx.OBJ_COLOR(1:n), POS, pix, found, ctx.VIS.truth, S.YAW, ctx.VIS.truthYaw, ...
                    S.hPlan, sprintf('Modo 1: tarefa %d de %d', min(iTask, size(T, 1)), size(T, 1)), extras);
     catch errS
         fprintf(2, 'AVISO show_tasks: %s\n', errS.message);

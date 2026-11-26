@@ -53,7 +53,7 @@ function [S, status] = copiar_pilha(action, S, ctx)
                 yawC = [];
                 if ctx.USE_VISION_YAW == 1 && ~isnan(st.yaw), yawC = st.yaw; end
                 [ok, why, placeUsed] = aux.pick_and_place(ctx.robot_arm, ctx.sim_interface, ctx.cfg, ...
-                                               st.pick, st.place, yawC, ctx.BLOCK_H/2, topColor, st.color);
+                                               st.pick, st.place, yawC, ctx.BLOCK_H/2, topColor, st.color, ctx.cfg.STACK_YAW);
                 if ~ok
                     fprintf('ERRO no passo %d: %s\n', S.iStep, why);
                     aux.signal_failure(ctx.SHAKE, ctx.robot_arm, ctx.sim_interface, ctx.Links, ...

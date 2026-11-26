@@ -43,14 +43,12 @@ function [nMoved, ok, why, parked] = clear_area(robot_arm, sim_interface, cfg, o
     if nargin < 10, halfHeights = []; end
     if nargin < 11 || isempty(posFn), posFn = @(id) sim_interface.get_target_position(id); end
     parked = zeros(0, 4);
-    spacing = 0.05;
-    if isfield(cfg, 'CLEAR_SPACING'), spacing = cfg.CLEAR_SPACING; end
+    spacing = cfg.CLEAR_SPACING;             % distância livre à volta de um estacionamento
 
     nMoved = 0;  ok = true;  why = '';
 
     % Passo 1: desenhar a zona e os estacionamentos no CoppeliaSim (só visual)
-    % desenhar a zona e os pontos de estacionamento
-    show = ~isfield(cfg, 'SHOW_CLEAR') || cfg.SHOW_CLEAR == 1;
+    show = cfg.SHOW_CLEAR == 1;
     hZone = [];
     if show
         hZone = [drawing.draw_disc(sim_interface, center, radius, [1 0.5 0]), ...
@@ -73,8 +71,7 @@ function [nMoved, ok, why, parked] = clear_area(robot_arm, sim_interface, cfg, o
             P(objIds == parked(m,1), :) = parked(m, 2:4);
         end
 
-        % 2b. quais estão dentro da zona? se nenhum, acabou
-        % objetos dentro da zona (distância horizontal ao centro)
+        % 2b. quais estão dentro da zona (distância horizontal ao centro)? se nenhum, acabou
         inside = find(hypot(P(:,1) - center(1), P(:,2) - center(2)) < radius);
         if isempty(inside)
             break;                           % zona livre
@@ -86,7 +83,6 @@ function [nMoved, ok, why, parked] = clear_area(robot_arm, sim_interface, cfg, o
         i = inside(j);
 
         % 2c. escolher o primeiro estacionamento sem nenhum objeto por perto
-        % primeiro ponto de estacionamento livre
         spot = [];
         for s = 1:size(spots, 1)
             if all(hypot(P(:,1) - spots(s,1), P(:,2) - spots(s,2)) > spacing)
@@ -133,8 +129,7 @@ function [nMoved, ok, why, parked] = clear_area(robot_arm, sim_interface, cfg, o
         parked(end+1, :) = [objIds(i), spot, zc];          
     end
 
-    % Passo 3: resultado
-    % resultado: apagar a zona laranja e deixar um anel verde
+    % Passo 3: resultado: apagar a zona laranja e deixar um anel verde
     % (livre) ou vermelho (não ficou livre)
     if ok
         fprintf('clear_area: zona livre (%d objeto(s) retirado(s))\n', nMoved);
@@ -145,12 +140,3 @@ function [nMoved, ok, why, parked] = clear_area(robot_arm, sim_interface, cfg, o
         drawing.draw_ring(sim_interface, center, radius, c, 4);
     end
 end
-
-
-
-
-
-
-
-
-
