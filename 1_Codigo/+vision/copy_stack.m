@@ -18,6 +18,9 @@ function [plan, view, R] = copy_stack(sim_interface, R)
 %                   bloco (BLOCK_H = 1,92 cm): por defeito [0.012 0.030]
 %         alignTol- quanto a fila se pode desviar de uma reta [rad] (20 graus)
 %         minLen  - nº mínimo de blocos do modelo (2)
+%         blockSize - lado de um bloco [m] (0.031): só contam manchas QUADRADAS
+%                   deste tamanho (+-20 %), à altura de um bloco; cubos de 4 cm,
+%                   cilindros e pedaços ficam de fora
 %         bottom  - 'near': a base da pilha é o bloco do modelo mais PERTO do
 %                   robô; 'far': o mais longe
 %         reachFn - função @(p) true se o robô alcança o centro de preensão p
@@ -46,7 +49,7 @@ function [plan, view, R] = copy_stack(sim_interface, R)
     if nargin < 2 || isempty(R)
         R = struct('colors', {{'yellow', 'pink', 'orange'}}, 'tableZ', 0, 'blockH', 0.0192, ...
                    'base', [0 0], 'target', [0 0 0], ...
-                   'gap', [0.012 0.030], 'alignTol', deg2rad(20), 'minLen', 2, ...
+                   'gap', [0.012 0.030], 'alignTol', deg2rad(20), 'minLen', 2, 'blockSize', 0.031, ...
                    'bottom', 'near', 'reachFn', [], 'recipe', {{}}, 'why', '');
         if nargin < 1 || isempty(sim_interface), return; end
     end
@@ -69,6 +72,20 @@ function [plan, view, R] = copy_stack(sim_interface, R)
             det = det(~isG);
         end
     end
+    % peças a APANHAR: só BLOCOS Duplo pousados (face de cima quadrada e com o
+    % tamanho de um bloco à altura de um bloco; um cubo de 4 cm parece maior, um
+    % cilindro é redondo, um pedaço é mais pequeno). Sem isto, o cubo azul era
+    % escolhido como "bloco azul". O MODELO procura-se em todas as manchas: os
+    % blocos dele estão encaixados de lado e vistos de cima não são quadrados
+    if ~isfield(R, 'blockSize'), R.blockSize = 0.031; end
+    isBlock = true(1, numel(det));
+    for j = 1:numel(det)
+        d = det(j);
+        if isnan(d.size) || isnan(d.fill), isBlock(j) = false; continue; end
+        s = d.size * (d.cam(3) - (R.tableZ + R.blockH)) / (d.cam(3) - d.world(3));
+        isBlock(j) = d.fill >= 0.88 && abs(s - R.blockSize) <= 0.2*R.blockSize;
+    end
+    isBlock = isBlock(:);
     % manchas dos blocos -> posições na mesa (face de cima à altura de um bloco),
     % yaw, pixel e cor de cada uma
     n = numel(det);
@@ -78,6 +95,7 @@ function [plan, view, R] = copy_stack(sim_interface, R)
         P(j,:) = p(1:2);  Y(j) = det(j).yaw;  X(j,:) = det(j).pixel;  C{j} = det(j).color;
     end
     label = repmat({'peça'}, n, 1);
+    label(~isBlock) = {'não é bloco'};
 
     %% ---- 1-2. o modelo ----
     % procurar a fila mais comprida; ordenar a partir da ponta escolhida em
@@ -109,7 +127,7 @@ function [plan, view, R] = copy_stack(sim_interface, R)
         % alturas de bloco acima do alvo
         for s = 1:numel(R.recipe)
             want = R.recipe{s};
-            cand = find(~used & strcmpi(C, want));
+            cand = find(~used & isBlock & strcmpi(C, want));
             [~, ord] = sort(hypot(P(cand,1) - R.base(1), P(cand,2) - R.base(2)));
             k = [];
             for kk = cand(ord)'

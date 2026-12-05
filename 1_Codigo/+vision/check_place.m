@@ -25,6 +25,7 @@ function [placeW, info] = check_place(sim_interface, placeW, tipW, R)
 %                      [m] (NaN = não filtrar): uma mancha verde muito mais pequena
 %                      ou maior é só um pedaço do alvo (tapado pelo braço ou pela
 %                      peça na garra) e o centro dela não é o do alvo
+%            tableZ  - altura da mesa no MUNDO [m] (0): o alvo vazio está a essa altura
 %            colors  - cores procuradas: a do topo da pilha ('green' se for o
 %                      alvo vazio). Por defeito todas (o verde só com o alvo vazio)
 %   placeW : ponto de pouso corrigido (só x, y mudam)
@@ -49,18 +50,20 @@ function [placeW, info] = check_place(sim_interface, placeW, tipW, R)
     if ~isfield(R, 'minMoveWeak'), R.minMoveWeak = 0.015; end
     if ~isfield(R, 'hide'),    R.hide    = 0.03;  end
     if ~isfield(R, 'targetSize'), R.targetSize = NaN; end
+    if ~isfield(R, 'tableZ'),  R.tableZ  = 0;     end
     if ~isfield(R, 'colors')
         % sem cor indicada: todas; mas o verde (o alvo, à altura da mesa) só
         % serve quando se pousa no alvo vazio - numa pilha, passá-lo para a
         % altura do topo da pilha dava um ponto errado em vários mm
         R.colors = {'red', 'orange', 'yellow', 'blue', 'pink'};
-        if placeW(3) < 0.01, R.colors{end+1} = 'green'; end
+        if placeW(3) < R.tableZ + 0.01, R.colors{end+1} = 'green'; end   % pousar no alvo vazio
     end
     R.colors = cellstr(R.colors);
     info = 'lost';
 
     % 1. fotografia (o braço fica onde está)
-    [det, ~, cam] = vision.vision_colors(sim_interface, R.colors);
+    [det, img, cam] = vision.vision_colors(sim_interface, R.colors);
+    show_photo(img);                             % a janela "Visão" mostra esta fotografia
     if isempty(det)
         fprintf('check_place: a câmara não viu nenhuma mancha de %s\n', strjoin(R.colors, '/'));
         return;
@@ -120,5 +123,24 @@ function [placeW, info] = check_place(sim_interface, placeW, tipW, R)
         fprintf('check_place: %s deslocada %.1f mm (%s%s) -> [%.3f %.3f] em vez de [%.3f %.3f]\n', ...
                 R.what, 1000*bestD, bestCol, tag, best(1:2), placeW(1:2));
         placeW(1:2) = best(1:2);
+    end
+end
+
+% -------------------------------------------------------------------------
+function show_photo(img)
+% guarda a fotografia de confirmação (os modos 1 e 4 desenham o plano por cima
+% da última fotografia) e troca já a imagem da janela "Visão", se estiver
+% aberta: o plano desenhado (setas, etiquetas) fica por cima, porque as marcas
+% seguem as posições guardadas e não a fotografia
+    try
+        setappdata(0, 'VISION_LAST_IMG', img);
+        fig = findobj('Type', 'figure', 'Name', 'Visão');
+        if isempty(fig), return; end
+        hImg = findobj(fig(1), 'Type', 'image');
+        if isempty(hImg), return; end
+        set(hImg(end), 'CData', img);
+        drawnow nocallbacks;
+    catch
+        % só visual: um erro aqui não pode parar o robô
     end
 end

@@ -17,7 +17,9 @@ function [S, status] = copiar_pilha(action, S, ctx)
             % INIT, passo 1: configurar o reconhecimento do modelo (cores, alturas, alvo,
             % qual a ponta do modelo que é a base, espaçamento entre blocos, alcance)
             [~, ~, R] = vision.copy_stack();                % configuração por defeito
-            R.colors = ctx.WATCH_COLORS;  R.tableZ = ctx.TABLE_Z;  R.blockH = ctx.BLOCK_H;
+            % todas as cores de blocos: o modelo pode ter qualquer cor (o verde é o alvo)
+            R.colors = {'red', 'orange', 'yellow', 'blue', 'pink'};
+            R.tableZ = ctx.TABLE_Z;  R.blockH = ctx.BLOCK_H;
             R.base = ctx.BASE_POSITION(1:2);  R.target = ctx.POS(ctx.TARGET_GREEN, :);
             R.bottom = ctx.COPY_BOTTOM;  R.gap = ctx.COPY_GAP;
             R.reachFn = @(p) aux.can_reach(ctx.cfg, p);
@@ -25,6 +27,7 @@ function [S, status] = copiar_pilha(action, S, ctx)
                              [], deg2rad(ctx.VISION_POSE));
             % INIT, passo 2: com o braço fora da vista, UMA fotografia -> modelo + plano
             % (uma peça escolhida para cada nível da pilha); S guarda tudo para os 'step'
+            setappdata(0, 'VISION_LAST_IMG', []);   % ainda não há fotografias de confirmação
             [plan, view, R] = vision.copy_stack(ctx.sim_interface, R);
             S = struct('plan', plan, 'view', view, 'R', R, 'iStep', 1, 'hPlan', ctx.hPlan);
             if ctx.SHOW_VISION == 1
@@ -120,7 +123,11 @@ function hOut = show_copy(ctx, S)
         end
         if ~isempty(R.why), info{end+1} = ['ERRO: ' R.why]; end
         extras = vision.plan_view(V.cam, steps, iStep, info, model);
-        hOut = drawing.show_vision(ctx.sim_interface, V.img, V.det, V.names, V.colors, V.pos, V.pix, ...
+        % a fotografia mais recente (a última de confirmação, se já houver): as
+        % marcas seguem V.pos (atualizado a cada passo); sem as manchas antigas
+        img = getappdata(0, 'VISION_LAST_IMG');  det = V.det;
+        if isempty(img), img = V.img; else, det = []; end
+        hOut = drawing.show_vision(ctx.sim_interface, img, det, V.names, V.colors, V.pos, V.pix, ...
                    V.found, [], V.yaw, [], S.hPlan, ...
                    sprintf('Modo 4: passo %d de %d', min(iStep, numel(plan)), numel(plan)), extras);
     catch errS

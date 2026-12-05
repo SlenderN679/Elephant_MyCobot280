@@ -20,6 +20,7 @@ function [S, status] = pilha_pre_definida(action, S, ctx)
         case 'init'
             % INIT: começa na tarefa 1, com uma cópia das posições (que vai sendo atualizada)
             S = struct('iTask', 1, 'POS', ctx.POS, 'YAW', ctx.YAW, 'hPlan', ctx.hPlan);
+            setappdata(0, 'VISION_LAST_IMG', []);   % ainda não há fotografias de confirmação
 
         case 'step'
             % STEP: uma tarefa da lista TASKS por chamada; quando acabam, celebra e termina
@@ -107,7 +108,11 @@ function hOut = show_tasks(ctx, S)
         if ctx.USE_VISION == 1, src = 'câmara'; else, src = 'simulador'; end
         info = {'MODO 1: PILHA PRÉ-DEFINIDA', sprintf('posições: %s', src)};
         extras = vision.plan_view(ctx.VIS.cam, steps, iTask, info);
-        hOut = drawing.show_vision(ctx.sim_interface, ctx.VIS.img, ctx.VIS.det, names, ...
+        % a fotografia mais recente (a última de confirmação, se já houver): as
+        % marcas seguem S.POS, por isso ficam certas; sem as manchas antigas
+        img = getappdata(0, 'VISION_LAST_IMG');  det = ctx.VIS.det;
+        if isempty(img), img = ctx.VIS.img; else, det = []; end
+        hOut = drawing.show_vision(ctx.sim_interface, img, det, names, ...
                    ctx.OBJ_COLOR(1:n), POS, pix, found, ctx.VIS.truth, S.YAW, ctx.VIS.truthYaw, ...
                    S.hPlan, sprintf('Modo 1: tarefa %d de %d', min(iTask, size(T, 1)), size(T, 1)), extras);
     catch errS

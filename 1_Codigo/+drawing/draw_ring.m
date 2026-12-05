@@ -11,7 +11,8 @@ function h = draw_ring(sim_interface, c, r, color, width)
     h = 0;
     try
         sim = drawing.get_sim(sim_interface);
-        z = 0.007;  a = linspace(0, 2*pi, 41);
+        tz = getappdata(0, 'TABLE_Z');  if isempty(tz), tz = 0; end   % altura da mesa (main_program)
+        z = tz + 0.007;  a = linspace(0, 2*pi, 41);
         h = double(sim.addDrawingObject(sim.drawing_lines, width, 0, -1, numel(a), color));
         for i = 1:numel(a) - 1
             sim.addDrawingObjectItem(h, [c(1) + r*cos(a(i))   c(2) + r*sin(a(i))   z, ...

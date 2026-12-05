@@ -44,10 +44,11 @@ function main()
     BLUE_CYLINDER = 2;
     RED_CYLINDER = 3;
     TARGET_GREEN = 4;
-    BLOCK_ORANGE = 5;
+    BLOCK_BLUE = 5;
     BLOCK_PINK = 6;
     BLOCK_YELLOW = 7;
     BLOCK_RED = 8;
+    BLOCK_GREEN = 9;
 
     BLOCK_H = 0.0192;   % altura dos blocos (m)
 %% ======================================================================
@@ -102,10 +103,10 @@ function main()
     %   desvio  : deslocamento do ponto de pouso em relação ao centro do
     %             destino [m]
     %   nível   : 1 = em cima do alvo, 2 = em cima do bloco do nível 1, ...
-    TASKS = [ BLOCK_RED, TARGET_GREEN, 0, 0, 1;    % nível 1 (em cima do alvo)
-              BLOCK_PINK, TARGET_GREEN, 0, 0, 2;    % nível 2 (em cima do BLOCK_ORANGE)
+    TASKS = [ BLOCK_RED, TARGET_GREEN, 0, 0, 1;    
+              BLOCK_PINK, TARGET_GREEN, 0, 0, 2;    
               BLOCK_YELLOW, TARGET_GREEN, 0, 0, 3;
-              BLOCK_ORANGE, TARGET_GREEN, 0, 0, 4;];
+              BLOCK_BLUE, TARGET_GREEN, 0, 0, 4;];
 
     % opções gerais (1 = ligado, 0 = desligado)
     IS_CUBE = @(obj) obj ~= BLUE_CYLINDER;  % cubos: J6 alinha os dedos com as faces
@@ -120,13 +121,13 @@ function main()
     % CLEAR_RADIUS do destino são levados para os pontos CLEAR_SPOTS
     CLEAR_TARGET = 1;                       % 1 - desimpedir o alvo no início
     CLEAR_RADIUS = 0.05;                    % raio da zona a desimpedir [m]
-    PICKABLE = [BLUE_CUBE BLUE_CYLINDER RED_CYLINDER BLOCK_ORANGE BLOCK_PINK BLOCK_YELLOW, BLOCK_RED];  % objetos que se podem mover
+    PICKABLE = [BLUE_CUBE BLUE_CYLINDER RED_CYLINDER BLOCK_BLUE BLOCK_PINK BLOCK_YELLOW, BLOCK_RED, BLOCK_GREEN];  % objetos que se podem mover
 
     % metade da altura de cada objeto [m] (para os pousar à altura certa,
     % mesmo quando são tirados do topo de uma pilha)
     HALF_H = zeros(1, max(PICKABLE));
     HALF_H([BLUE_CUBE BLUE_CYLINDER RED_CYLINDER]) = 0.04/2;      % cubos e cilindro do cenário: 4 cm
-    HALF_H([BLOCK_ORANGE BLOCK_PINK BLOCK_YELLOW BLOCK_RED]) = BLOCK_H/2;   % blocos
+    HALF_H([BLOCK_BLUE BLOCK_PINK BLOCK_YELLOW , BLOCK_RED, BLOCK_GREEN]) = BLOCK_H/2;   % blocos
     CLEAR_SPOTS = [ -0.042  0.226;          % pontos de estacionamento [x y] no MUNDO [m]
                     -0.101  0.220;          
                     -0.155  0.198;          
@@ -144,6 +145,13 @@ function main()
     TABLE_Z        = 0;                     % altura da superfície da mesa [m]
     USE_OBJECT_YAW = (ROSWORKING == 0);     % orientação do cubo (alinhamento de J6): lida do simulador;
 
+    SHIFT = [-0.69867 -0.16446 0.734] - BASE_POSITION;
+    BASE_POSITION = BASE_POSITION + SHIFT;
+    TABLE_Z       = TABLE_Z + SHIFT(3);
+    CLEAR_SPOTS   = CLEAR_SPOTS + SHIFT(1:2);
+
+    setappdata(0, 'TABLE_Z', TABLE_Z);   % para a visão (vision_colors) usar a mesma altura da mesa
+
     % Visão (vision_colors.m): posições dos objetos pela câmara
     %   A orientação (yaw) dos cubos também vem da câmara
     % (USE_VISION é escolhido pelo MODE, no início do programa)
@@ -152,40 +160,41 @@ function main()
     COMPARE_VISION = 1;                    % 1 - escrever o erro visão vs. simulador (só testes)
     SHOW_VISION    = 1;                    % 1 - mostrar o resultado da visão (figura + marcas na mesa)
 
-    OBJ_NAME = {'BlueCube','BlueCylinder','RedCylinder','TargetGreen','BLOCK_ORANGE','BLOCK_PINK','BLOCK_YELLOW', 'BLOCK_RED'};
+    OBJ_NAME = {'BlueCube','BlueCylinder','RedCylinder','TargetGreen','BLOCK_BLUE','BLOCK_PINK','BLOCK_YELLOW', 'BLOCK_RED', 'BLOCK_GREEN'};
     % cor de cada objeto (índice = número do objeto). !!!CONFIRMAR no cenário!!!
-    OBJ_COLOR = cell(1, BLOCK_RED);
+    OBJ_COLOR = cell(1, BLOCK_GREEN);
     OBJ_COLOR{BLUE_CUBE}     = 'blue';
     OBJ_COLOR{BLUE_CYLINDER} = 'blue';
     OBJ_COLOR{RED_CYLINDER}  = 'red';
     OBJ_COLOR{TARGET_GREEN}  = 'green';
-    OBJ_COLOR{BLOCK_ORANGE}  = 'orange';
+    OBJ_COLOR{BLOCK_BLUE}  = 'blue';
     OBJ_COLOR{BLOCK_PINK}    = 'pink';
     OBJ_COLOR{BLOCK_YELLOW}  = 'yellow';
     OBJ_COLOR{BLOCK_RED}  = 'red';
+    OBJ_COLOR{BLOCK_GREEN} = 'green';
     % se há várias peças da mesma cor, a visão separa-as (vision_snapshot):
     %   1. pela FORMA da face de cima: 'square' (cubo, bloco), 'round' (cilindro)
     %   2. pelo TAMANHO da face de cima [m] (0 = não usar); os valores medidos
     %      aparecem no campo size de vision.vision_colors (braço fora da vista)
     %   3. só se não houver forma nem tamanho: pela área na imagem (1 = a maior)
-    OBJ_SHAPE = repmat({''}, 1, BLOCK_RED);
+    OBJ_SHAPE = repmat({''}, 1, BLOCK_GREEN);
     OBJ_SHAPE{BLUE_CUBE}     = 'square';
     OBJ_SHAPE{BLUE_CYLINDER} = 'round';
     OBJ_SHAPE{RED_CYLINDER}  = 'square';   % é o /RedCube (quadrado, 4 cm de altura)
     OBJ_SHAPE{BLOCK_RED}     = 'square';
-    OBJ_SIZE = zeros(1, BLOCK_RED);
+    OBJ_SIZE = zeros(1, BLOCK_GREEN);
     % os dois vermelhos são quadrados: só o tamanho os separa. !!!PREENCHER com
     % os valores medidos por vision.vision_colors!!! (ex.: 0.040 e 0.031)
-    OBJ_SIZE(RED_CYLINDER)   = 0;
-    OBJ_SIZE(BLOCK_RED)      = 0;
-    OBJ_RANK = ones(1, BLOCK_RED);
-    OBJ_RANK(BLOCK_RED) = 2;               % sem tamanhos: o cubo vermelho (4 cm de altura,
+    OBJ_SIZE(RED_CYLINDER)   = 0.040;      % cubo de 4 cm
+    OBJ_SIZE(BLOCK_GREEN)      = 0.031;      % bloco (sem tamanho, uma cópia vermelha era tomada pelo cubo)
+    OBJ_RANK = ones(1, BLOCK_GREEN);
+    OBJ_RANK(BLOCK_GREEN) = 2;               % sem tamanhos: o cubo vermelho (4 cm de altura,
                                            % vê-se também dos lados) aparece maior que o bloco
     USE_VISION_YAW = 1;                    % 1 - alinhar a garra com o yaw medido pela câmara
 
     % Modos 2-4 (+modes/vigiar, copiar_pilha): cores dos
     % blocos que contam e intervalo entre fotografias dos modos de vigiar
-    WATCH_COLORS  = {'yellow', 'pink', 'orange'};   % cores dos blocos a emparelhar
+    WATCH_COLORS  = {'yellow', 'pink', 'blue'};   % cores dos blocos a emparelhar
     WATCH_PERIOD  = 1.0;                   % intervalo entre fotografias [s de simulação]
 
     % poses fixas do braço (em GRAUS; converter com deg2rad antes de usar)
@@ -357,8 +366,8 @@ function main()
     % atualizadas pelo próprio programa sempre que move uma peça (uma peça
     % empilhada tapa a de baixo, por isso não se volta a fotografar).
     %% 5. POSIÇÕES DOS OBJETOS
-    ALL_OBJ = 1:BLOCK_RED;
-    HALF_ALL = [HALF_H, zeros(1, BLOCK_RED - numel(HALF_H))];
+    ALL_OBJ = 1:BLOCK_GREEN;  % todos os objetos (índice = número do objeto)
+    HALF_ALL = [HALF_H, zeros(1, BLOCK_GREEN - numel(HALF_H))];
     HALF_ALL(TARGET_GREEN) = 0.001;        % o alvo é plano
     % descrição de cada objeto para a visão (índice = número do objeto)
     OBJ = struct('name', OBJ_NAME, 'color', OBJ_COLOR, 'shape', OBJ_SHAPE, ...
@@ -403,8 +412,8 @@ function main()
         end
     else
         % sem visão: posições lidas do simulador
-        POS = zeros(BLOCK_RED, 3);
-        YAW = nan(BLOCK_RED, 1);               % orientação [rad] (NaN = desconhecida)
+        POS = zeros(BLOCK_GREEN, 3);
+        YAW = nan(BLOCK_GREEN, 1);               % orientação [rad] (NaN = desconhecida)
         for k = ALL_OBJ
             POS(k,:) = sim_interface.get_target_position(k);
         end
@@ -432,12 +441,63 @@ function main()
         fail();
         WORKING = 0;
     end
+    PARK_N = 6;                            % quantos pontos de estacionamento
+    PARK_SIDE = [1 0];                     % só deste lado do alvo [dx dy] no MUNDO:
+                                           % +x = à esquerda do alvo (como na imagem da câmara)
+    if ~isnan(cfg.TARGET_SIZE)
+        CLEAR_RADIUS = max(CLEAR_RADIUS, cfg.TARGET_SIZE/sqrt(2) + 0.015);   
+    end
+    if WORKING == 1 && CLEAR_TARGET == 1 && ~any(isnan(POS(TARGET_GREEN, :)))
+        CLEAR_SPOTS = aux.park_spots(cfg, POS(TARGET_GREEN, :), CLEAR_RADIUS, BLOCK_H, PARK_N, PARK_SIDE);
+    end
     if WORKING == 1 && CLEAR_TARGET == 1
-        [~, okC, whyC, parked] = aux.clear_area(robot_arm, sim_interface, cfg, PICKABLE, ...
+        % além dos objetos com nome, também saem as peças SEM nome que a câmara
+        % vê em cima do alvo (ex.: cópias de blocos): ficam com números a seguir
+        % aos objetos com nome, só para o clear_area
+        nN = size(POS, 1);
+        clrIds = PICKABLE;  clrPos = POS;  clrYaw = YAW;
+        clrHalf = [HALF_H, zeros(1, nN - numel(HALF_H))];
+        clrYawFn = yawSource;
+        if USE_VISION == 1 && ~any(isnan(POS(TARGET_GREEN, :)))
+            [Pex, Yex] = unnamed_in_zone(VIS, found, POS(TARGET_GREEN, :), CLEAR_RADIUS, ...
+                                         TABLE_Z, BLOCK_H, 0.031);
+            for m = 1:size(Pex, 1)
+                clrPos(nN+m, :) = Pex(m, :);  clrYaw(nN+m) = Yex(m);
+                clrHalf(nN+m) = BLOCK_H/2;    clrIds(end+1) = nN + m; %#ok<AGROW>
+            end
+            clrYawFn = @(id) clrYaw(id);
+        end
+        clrGet = @(id) clrPos(id, :);
+        [~, okC, whyC, parked] = aux.clear_area(robot_arm, sim_interface, cfg, clrIds, ...
                    POS(TARGET_GREEN, :), CLEAR_RADIUS, ...
-                   CLEAR_SPOTS, IS_CUBE, yawSource, HALF_H(PICKABLE), getPos);
-        for m = 1:size(parked, 1)          % guardar onde ficaram as peças retiradas
-            POS(parked(m,1), :) = parked(m, 2:4);
+                   CLEAR_SPOTS, IS_CUBE, clrYawFn, clrHalf(clrIds), clrGet);
+        for m = 1:size(parked, 1)          % guardar onde ficaram as peças retiradas (com nome)
+            if parked(m,1) <= nN, POS(parked(m,1), :) = parked(m, 2:4); end
+        end
+        % confirmar com uma fotografia nova (braço fora da vista): uma peça
+        % meio tapada por outra na fotografia inicial só se vê depois de a outra
+        % sair. Repete até a zona ficar livre (no máximo 3 vezes)
+        for rnd = 1:3
+            if ~(okC && USE_VISION == 1), break; end
+            goHome(VISION_POSE);
+            detR = vision.vision_colors(sim_interface);
+            VR = struct('det', detR, 'pix', zeros(0, 2));
+            [Pex, Yex] = unnamed_in_zone(VR, false(0, 1), POS(TARGET_GREEN, :), CLEAR_RADIUS, ...
+                                         TABLE_Z, BLOCK_H, 0.031);
+            if isempty(Pex)
+                disp('visão: zona do alvo livre');
+                break;
+            end
+            % estacionamentos já ocupados (qualquer mancha por perto) ficam de fora
+            spotsR = CLEAR_SPOTS;
+            for j = 1:numel(detR)
+                w = detR(j).world;
+                spotsR(hypot(spotsR(:,1) - w(1), spotsR(:,2) - w(2)) < cfg.CLEAR_SPACING, :) = [];
+            end
+            nE = size(Pex, 1);
+            [~, okC, whyC] = aux.clear_area(robot_arm, sim_interface, cfg, 1:nE, ...
+                       POS(TARGET_GREEN, :), CLEAR_RADIUS, spotsR, @(id) true, ...
+                       @(id) Yex(id), repmat(BLOCK_H/2, 1, nE), @(id) Pex(id, :));
         end
         if ~okC
             fprintf('ERRO ao desimpedir o alvo: %s\n', whyC);
@@ -654,6 +714,32 @@ function hPlan = show_first_photo(sim_interface, VIS, OBJ, POS, found, YAW, MODE
     catch errS
         fprintf(2, 'AVISO show_vision: %s\n', errS.message);
         fprintf(2, '  em %s (linha %d)\n', errS.stack(1).name, errS.stack(1).line);
+    end
+end
+
+function [P, Y] = unnamed_in_zone(VIS, found, center, radius, tableZ, blockH, blockSize)
+% manchas dentro da zona do alvo que não são nenhum objeto com nome (ex.:
+% cópias de blocos pousadas no alvo): centro [m, MUNDO] e yaw de cada uma.
+% Só conta o que parece um bloco pousado (face quadrada, do tamanho de um
+% bloco à altura de um bloco); o verde não conta (é o próprio alvo)
+    P = zeros(0, 3);  Y = zeros(0, 1);
+    if isempty(VIS) || isempty(VIS.det), return; end
+    used = VIS.pix(found(:) & ~any(isnan(VIS.pix), 2), :);   % manchas já com nome
+    for j = 1:numel(VIS.det)
+        d = VIS.det(j);
+        if strcmpi(d.color, 'green'), continue; end
+        if ~isempty(used) && min(hypot(used(:,1) - d.pixel(1), used(:,2) - d.pixel(2))) < 1
+            continue;
+        end
+        zTop = tableZ + blockH;
+        s = d.size * (d.cam(3) - zTop) / (d.cam(3) - d.world(3));
+        if ~(d.fill >= 0.88) || abs(s - blockSize) > 0.2*blockSize, continue; end
+        top = vision.at_height(d, zTop);
+        if hypot(top(1) - center(1), top(2) - center(2)) >= radius, continue; end
+        P(end+1, :) = [top(1:2), tableZ + blockH/2];   %#ok<AGROW>
+        Y(end+1, 1) = d.yaw;                           %#ok<AGROW>
+        fprintf('visão: peça sem nome (%s) em cima do alvo em [%.3f %.3f]: também vai ser retirada\n', ...
+                d.color, top(1:2));
     end
 end
 

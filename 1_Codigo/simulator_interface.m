@@ -46,6 +46,7 @@ classdef simulator_interface < handle
             obj.TargetNames{6} = '/Block2';
             obj.TargetNames{7} = '/Block3';
             obj.TargetNames{8} = '/Block4';
+            obj.TargetNames{9} = '/Block5';
 
             [~,obj.TARGET_Number]=size(obj.TargetNames);
 

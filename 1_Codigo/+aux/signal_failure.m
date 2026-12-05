@@ -11,4 +11,10 @@ function signal_failure(SHAKE, robot_arm, sim_interface, Links, qMin, qMax, FAIL
         aux.wiggle(robot_arm, sim_interface, 3, deg2rad(30), 1);
     end
     disp('>>> ROBÔ PARADO: tarefa falhou <<<');
+
+    pause(3);
+    
+    robot_arm.open_hand();
+    robot_arm.set_joints(zeros(1,6));                 % acabar exatamente na vertical
+    sim_interface.step_simulation();
 end

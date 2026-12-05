@@ -10,7 +10,8 @@ function h = draw_disc(sim_interface, c, r, color)
     h = 0;
     try
         sim = drawing.get_sim(sim_interface);
-        z = 0.006;  a = linspace(0, 2*pi, 41);
+        tz = getappdata(0, 'TABLE_Z');  if isempty(tz), tz = 0; end   % altura da mesa (main_program)
+        z = tz + 0.006;  a = linspace(0, 2*pi, 41);
         h = double(sim.addDrawingObject(bitor(sim.drawing_triangles, sim.drawing_50percenttransparency), ...
                                         1, 0, -1, numel(a), color));
         % uma fatia por cada par de ângulos seguidos: centro, ponto i, ponto i+1

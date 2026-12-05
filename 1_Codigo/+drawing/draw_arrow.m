@@ -12,7 +12,8 @@ function h = draw_arrow(sim_interface, p0, p1, color)
     h = 0;
     try
         sim = drawing.get_sim(sim_interface);
-        z = 0.008;              % altura baixa acima do chão
+        tz = getappdata(0, 'TABLE_Z');  if isempty(tz), tz = 0; end   % altura da mesa (main_program)
+        z = tz + 0.008;         % altura baixa acima da mesa
         d = p1(1:2) - p0(1:2);  % vetor distancia entre os pontos
         L = norm(d);            % distancia entre vetores
         if L < 1e-6             % se a distancia for pequena não é desenhado

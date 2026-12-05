@@ -51,6 +51,9 @@ function hDraw = show_vision(sim_interface, img, det, names, colors, pos, pix, f
         % 1a. abrir (ou reutilizar) a janela "Visão" e mostrar a fotografia
         fig = findobj('Type', 'figure', 'Name', 'Visão');     % reutilizar a janela
         if isempty(fig), fig = figure('Name', 'Visão'); end
+        % janela solta (não ancorada no painel "Figures"): ancorada, o drawnow
+        % no fim chegava a ficar preso e a simulação parava à espera do MATLAB
+        set(fig(1), 'WindowStyle', 'normal');
         figure(fig(1));  clf;
         image(img);  axis image;  axis off;  hold on;
 
@@ -134,12 +137,16 @@ function hDraw = show_vision(sim_interface, img, det, names, colors, pos, pix, f
             title({sprintf('Visão: %d de %d objetos encontrados', nnz(found), n), ...
                    ['NÃO ENCONTRADOS: ' strjoin(missing, ', ')]}, 'Color', [0.8 0 0]);
         end
-        hold off;  drawnow;
+        hold off;
+        % desenhar já (sem 'limitrate', que pode descartar esta atualização) mas
+        % sem esperar pelos callbacks da janela, que chegavam a prender o MATLAB
+        drawnow nocallbacks;
     end
 
     %% ---- 2. CoppeliaSim: marcas nos objetos e setas do plano na mesa ----
     try
         sim = sim_interface.get_connection().require('sim');
+        tz = getappdata(0, 'TABLE_Z');  if isempty(tz), tz = 0; end   % altura da mesa (main_program)
         for i = 1:numel(oldDraw)                 % apagar as marcas da chamada anterior
             try, sim.removeDrawingObject(oldDraw(i)); catch, end
         end
@@ -149,7 +156,8 @@ function hDraw = show_vision(sim_interface, img, det, names, colors, pos, pix, f
         for k = 1:n
             if ~found(k), continue; end
             c = to_rgb(colors{k});
-            z = max(2*pos(k,3) + 0.002, 0.004);  % um pouco acima da face de cima (mesa em z = 0)
+            % um pouco acima da face de cima (pos é o centro: topo = mesa + 2*(pos - mesa))
+            z = tz + max(2*(pos(k,3) - tz) + 0.002, 0.004);
             x = pos(k,1);  y = pos(k,2);
             h = sim.addDrawingObject(sim.drawing_lines, 4, 0, -1, numel(a) + 2, c);
             hDraw(end+1) = double(h);            %#ok<AGROW>
@@ -170,7 +178,7 @@ function hDraw = show_vision(sim_interface, img, det, names, colors, pos, pix, f
             [c, lw] = arrow_style(A);
             % seta um pouco acima dos objetos; tracejada se 'todo'/'link', cheia se
             % 'next'/'model'; ponta em todas menos 'link'
-            z = max([2*A.from(3), 2*A.to(3), 0.03]) + 0.01;
+            z = tz + max([2*(A.from(3) - tz), 2*(A.to(3) - tz), 0.03]) + 0.01;
             p0 = A.from(1:2);  p1 = A.to(1:2);
             d = p1 - p0;  L = norm(d);
             if L < 1e-6, continue; end

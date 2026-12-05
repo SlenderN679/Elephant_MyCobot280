@@ -62,7 +62,7 @@ function [ok, why, placeWorld] = pick_and_place(robot_arm, sim_interface, cfg, o
     if nargin < 8 || isempty(checkPlace), checkPlace = false; end
     if nargin < 9, pickColor = ''; end
     if nargin < 10, placeYaw = []; end
-    checkR = struct('targetSize', cfg.TARGET_SIZE);   % opções de vision.check_place
+    checkR = struct('targetSize', cfg.TARGET_SIZE, 'tableZ', cfg.TABLE_Z);   % opções de vision.check_place
     if ischar(checkPlace) || iscell(checkPlace) || isstring(checkPlace)
         checkR.colors = cellstr(checkPlace);   % só a cor do topo da pilha
         checkPlace = true;
@@ -126,7 +126,7 @@ function [ok, why, placeWorld] = pick_and_place(robot_arm, sim_interface, cfg, o
     %     apanhá-la no sítio novo (a garra só aperta bem uma peça centrada)
     if ~isempty(pickColor) && useCamera
         Rk = struct('colors', {cellstr(pickColor)}, 'what', 'peça', ...
-                    'minMove', 0.003, 'minMoveWeak', 0.010);
+                    'minMove', 0.003, 'minMoveWeak', 0.010, 'tableZ', cfg.TABLE_Z);
         if abs(2*objHalf - 0.0192) > 0.004, Rk.blockSize = []; end   % não é um bloco
         [newTop, infoK] = vision.check_place(sim_interface, [objWorld(1:2), objWorld(3) + objHalf], ...
                               tip_world(robot_arm, cfg), Rk);
